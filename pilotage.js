@@ -824,10 +824,13 @@
     const off = P.users.filter(u => !u.active);
     if(!off.length) return '';
     return `<details class="pl-acc pl-inactive" data-acc="inactive" ${P.acc.inactive ? 'open' : ''}><summary><span>Comptes désactivés ou supprimés</span><span class="pl-acc-n">${off.length}</span><span class="chev" aria-hidden="true">›</span></summary>
-      <div class="pl-acc-body"><ul class="pl-donelist">${off.map(u => `<li><div><b>${esc(u.display_name || 'Sans nom')}</b><span class="sx-small">${esc(metierLabel(u.metier_id) || 'sans métier')} · historique conservé</span></div>
-        <div class="sx-row"><button type="button" class="sx-btn sx-sm" data-react="${u.user_id}">Réactiver la fiche</button>
+      <div class="pl-acc-body"><ul class="pl-donelist">${off.map(u => u.anonymized_at
+        ? `<li><div><b>${esc(u.display_name || 'Ex-collaborateur')}</b><span class="sx-small">${esc(metierLabel(u.metier_id) || 'sans métier')} · anonymisé le ${esc(new Date(u.anonymized_at).toLocaleDateString('fr-FR', { timeZone: TZ }))} · heures conservées</span></div></li>`
+        : `<li><div><b>${esc(u.display_name || 'Sans nom')}</b><span class="sx-small">${esc(metierLabel(u.metier_id) || 'sans métier')} · ne peut plus se connecter · historique conservé</span></div>
+        <div class="sx-row"><button type="button" class="sx-btn sx-sm" data-react="${u.user_id}">Réactiver</button>
+          ${P.confirmAnon === u.user_id ? `<button type="button" class="sx-btn sx-sm sx-danger" data-anon="${u.user_id}">Oui, anonymiser (irréversible)</button>` : `<button type="button" class="sx-btn sx-sm" data-anonask="${u.user_id}">Anonymiser</button>`}
           ${P.confirmPurge === u.user_id ? `<button type="button" class="sx-btn sx-sm sx-danger" data-purge="${u.user_id}">Oui, tout effacer définitivement</button>` : `<button type="button" class="sx-btn sx-sm sx-danger" data-purgeask="${u.user_id}">Tout effacer</button>`}</div></li>`).join('')}</ul>
-      <p class="sx-small sx-mt">« Réactiver la fiche » la remet dans la liste ; si l'accès avait été supprimé, créez-lui un nouveau compte. « Tout effacer » supprime aussi tout son historique.</p></div></details>`;
+      <p class="sx-small sx-mt"><b>Réactiver</b> : la personne peut de nouveau se connecter, avec le même identifiant. <b>Anonymiser</b> (départ) : le nom devient « Ex-collaborateur 01 », ses commentaires, heures de connexion et photo sont effacés ; ses heures et machines restent dans les statistiques. Irréversible. <b>Tout effacer</b> : supprime aussi tout son historique.</p></div></details>`;
   }
   function pCollab(){
     return `<div class="sx-tscroll"><table class="sx-table pl-ptable pl-collab"><thead><tr><th>Nom affiché</th><th>Métier</th><th>Format</th><th>Intérim</th><th>Droits</th><th>Actif</th><th>Accès</th></tr></thead><tbody>
@@ -841,7 +844,7 @@
       ${inactiveHTML()}
       ${P.newAcc ? `<div class="sx-alert sx-alert-mid pl-temppw"><b>Compte créé pour ${esc(P.newAcc.name || P.newAcc.login)}</b><span>Identifiant : <b class="sx-mono">${esc(P.newAcc.login)}</b></span><span>Mot de passe provisoire : <b class="sx-mono">${esc(P.newAcc.password)}</b></span><span>Notez-les et donnez-les à la personne (l'identifiant reste visible sous son nom ci-dessus). Choisissez maintenant son métier et son format.</span><button type="button" class="sx-btn sx-sm" data-a="hideNewAcc">J'ai noté</button></div>` : ''}
       ${P.tempPw ? `<div class="sx-alert sx-alert-mid pl-temppw"><b>Mot de passe provisoire de ${esc(uname(P.tempPw.user))}</b><span class="sx-mono">${esc(P.tempPw.password)}</span><span>Notez-le et donnez-le à la personne : il ne sera plus affiché. Elle devra choisir le sien à la connexion.</span><button type="button" class="sx-btn sx-sm" data-a="hideTempPw">J'ai noté</button></div>` : ''}
-      <p class="sx-small sx-mt">Un intérimaire reçoit en général le métier Aide technique ; vous pouvez le changer. « Admin » donne accès au mode Admin (Atelier, Opérations… Paramètres). <b>Supprimer</b> : au choix, retirer l'accès en gardant l'historique, ou tout effacer définitivement.</p>
+      <p class="sx-small sx-mt">Un intérimaire reçoit en général le métier Aide technique ; vous pouvez le changer. « Admin » donne accès au mode Admin (Atelier, Opérations… Paramètres). <b>Actif</b> décoché : la personne ne peut plus se connecter (réversible) ; elle passe dans « Comptes désactivés », où l'on peut l'<b>anonymiser</b> à son départ. <b>Supprimer</b> : pour un compte créé par erreur.</p>
       <h3 class="pl-h3">Créer un compte</h3>
       <div class="sx-row pl-addrow"><input type="text" id="ncName" placeholder="Nom (ex : Paul D.)" aria-label="Nom" autocomplete="off">
         <input type="text" id="ncEmail" placeholder="Identifiant (ex : paul.durand) ou e-mail" aria-label="Identifiant ou e-mail" autocomplete="off" autocapitalize="none">
@@ -934,8 +937,27 @@
     return !error;
   }
   const parseNum = v => { const s = String(v).trim().replace(',', '.'); if(s === '') return null; const n = Number(s); return isNaN(n) ? NaN : n; };
+  // Appel d'une fonction serveur réservée aux Admins
+  async function apiPost(url, payload){
+    const { data: { session } } = await sb.auth.getSession();
+    if(!session) return { ok: false, body: { error: 'Session expirée : reconnectez-vous.' } };
+    try{
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` }, body: JSON.stringify(payload) });
+      return { ok: res.ok, body: await res.json().catch(() => ({})) };
+    }catch(_){ return { ok: false, body: { error: 'Erreur réseau : réessayez.' } }; }
+  }
+  // Actif / inactif : passe par le serveur, qui coupe (ou rend) l'accès à l'application
+  async function setActive(userId, active){
+    const who = uname(userId), r = await apiPost('/api/set-active', { userId, active });
+    if(!r.ok){ toastPl(r.body.error || 'Modification impossible.'); }
+    else toastPl(active ? (r.body.noLogin ? `${who} : fiche réactivée. Son ancien accès avait été supprimé : créez-lui un nouveau compte.` : `${who} peut de nouveau se connecter.`)
+                        : `${who} est désactivé : il ne peut plus se connecter. Son historique est conservé.`);
+    try{ await loadRefs(); }catch(e){ console.error(e); }
+    render();
+  }
   async function onParamChange(t){
     const d = t.dataset, val = t.type === 'checkbox' ? t.checked : t.value;
+    if(d.cu && d.cf === 'active') return setActive(d.cu, !!val);
     if(d.cu){
       const v = (d.cf === 'metier_id' || d.cf === 'format_id') ? (val || null) : d.cf === 'display_name' ? (val.trim() || null) : val;
       return saveParam(sb.from('collaborateurs').update({ [d.cf]: v }).eq('user_id', d.cu), 'Fiche mise à jour.');
@@ -998,7 +1020,15 @@
     if(d.delopen){ P.delPanel = P.delPanel === d.delopen ? null : d.delopen; P.confirmPurge = null; P.confirmReset = null; render(); return true; }
     if(d.a === 'delCancel'){ P.delPanel = null; P.confirmPurge = null; render(); return true; }
     if(d.purgeask){ P.confirmPurge = d.purgeask; render(); return true; }
-    if(d.react){ return saveParam(sb.from('collaborateurs').update({ active: true }).eq('user_id', d.react), 'Fiche réactivée.'); }
+    if(d.react){ await setActive(d.react, true); return true; }
+    if(d.anonask){ P.confirmAnon = d.anonask; render(); return true; }
+    if(d.anon){
+      P.confirmAnon = null;
+      const r = await apiPost('/api/anonymize-collaborator', { userId: d.anon });
+      if(!r.ok){ toastPl(r.body.error || 'Anonymisation impossible.'); render(); return true; }
+      toastPl(`Données anonymisées : la personne apparaît maintenant comme « ${r.body.label} ».`);
+      await loadAll(); render(); return true;
+    }
     if(d.purge){
       const who = uname(d.purge); P.confirmPurge = null; P.delPanel = null;
       const { data: { session } } = await sb.auth.getSession();

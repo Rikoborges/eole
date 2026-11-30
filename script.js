@@ -183,7 +183,8 @@ async function handleLogin(){
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if(error){
       errEl.style.color = 'var(--warn)';
-      errEl.textContent = /invalid login credentials/i.test(error.message) ? 'Identifiant ou mot de passe incorrect.' : 'Erreur : ' + error.message;
+      errEl.textContent = /invalid login credentials/i.test(error.message) ? 'Identifiant ou mot de passe incorrect.'
+        : /banned/i.test(error.message) ? 'Compte désactivé : adressez-vous au responsable de l\'atelier.' : 'Erreur : ' + error.message;
     } else {
       errEl.hidden = true;
     }

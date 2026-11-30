@@ -42,6 +42,10 @@ module.exports = async function handler(req, res) {
   const { data, error } = await client.auth.signInWithPassword({ email, password });
 
   if (error) {
+    // Compte désactivé par le responsable (suspendu dans Supabase Auth)
+    if (error.code === 'user_banned' || /banned/i.test(error.message || '')) {
+      return res.status(403).json({ error: 'Compte désactivé : adressez-vous au responsable de l\'atelier.' });
+    }
     const badCredentials = error.status === 400 || /invalid login credentials/i.test(error.message || '');
     if (!badCredentials) return res.status(error.status || 400).json({ error: error.message });
 
