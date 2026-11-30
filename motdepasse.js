@@ -74,7 +74,14 @@
   sb.auth.onAuthStateChange((_event, session) => {
     if(!session) return;
     setTimeout(async () => {
-      const { data, error } = await sb.from('collaborateurs').select('must_change_password').eq('user_id', session.user.id).maybeSingle();
+      const { data, error } = await sb.from('collaborateurs').select('must_change_password, active').eq('user_id', session.user.id).maybeSingle();
+      // Compte désactivé pendant qu'une session était ouverte : on sort tout de suite
+      if(!error && data && data.active === false){
+        await sb.auth.signOut();
+        const e = document.getElementById('authError');
+        if(e){ e.textContent = 'Compte désactivé : adressez-vous au responsable de l\'atelier.'; e.style.color = 'var(--warn)'; e.hidden = false; }
+        return;
+      }
       if(!error && data && data.must_change_password){ if(!dlg) open(true); return; }
       if(window.checkInfoDonnees) window.checkInfoDonnees(session.user.id);   // notice « Vos données »
     }, 0);
