@@ -1046,39 +1046,24 @@ async function tryOCR(base64){
   statusEl.hidden = false;
   statusEl.textContent = 'Lecture de la photo…';
   try{
-    const mediaType = base64.substring(5, base64.indexOf(';'));
-    const rawBase64 = base64.split(',')[1];
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-6",
-        max_tokens: 300,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: mediaType, data: rawBase64 } },
-            { type: "text", text: "Ceci est la photo d'un bon de commande de reconditionnement d'imprimante. Réponds UNIQUEMENT avec un JSON au format {\"brand\":\"...\",\"model\":\"...\"} avec la marque (Canon, Toshiba, Kyocera, Konica Minolta, Sharp, Ricoh, HP, ou celle écrite sur le papier) et le modèle de l'imprimante identifiés. Si un champ est illisible, laisse une chaîne vide. N'écris rien d'autre que le JSON." }
-          ]
-        }]
-      })
+    // La clé de l'API reste sur le serveur : voir api/ocr.js
+    const { data: { session } } = await sb.auth.getSession();
+    const res = await fetch('/api/ocr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session.access_token}` },
+      body: JSON.stringify({ image: base64 }),
     });
-    const data = await response.json();
-    const textBlock = (data.content || []).find(b => b.type === 'text');
-    if(textBlock){
-      const clean = textBlock.text.replace(/```json|```/g, '').trim();
-      const parsed = JSON.parse(clean);
+    if(!res.ok) throw new Error('OCR ' + res.status);
+    const { brand, model } = await res.json();
+    if(!brand && !model) throw new Error('OCR : rien de lisible');
+    if(brand){
       const brandSelect = document.getElementById('fieldBrand');
-      if(parsed.brand){
-        const opt = Array.from(brandSelect.options).find(o => o.value.toLowerCase() === parsed.brand.toLowerCase());
-        brandSelect.value = opt ? opt.value : 'Autre';
-        await updateModelSuggestions();
-      }
-      if(parsed.model) document.getElementById('fieldModel').value = parsed.model;
-      statusEl.textContent = '✓ Suggestion remplie — vérifiez avant de démarrer';
-    } else {
-      statusEl.textContent = 'Lecture automatique impossible — remplissez à la main.';
+      const opt = Array.from(brandSelect.options).find(o => o.value.toLowerCase() === brand.toLowerCase());
+      brandSelect.value = opt ? opt.value : 'Autre';
+      await updateModelSuggestions();
     }
+    if(model) document.getElementById('fieldModel').value = model;
+    statusEl.textContent = '✓ Suggestion remplie — vérifiez avant de démarrer';
   }catch(err){
     statusEl.textContent = 'Lecture automatique impossible — remplissez à la main.';
   }

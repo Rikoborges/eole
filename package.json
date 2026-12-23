@@ -1,8 +1,9 @@
 {
   "name": "reprobench",
   "private": true,
-  "description": "Site estático (HTML/CSS/JS) + uma função serverless na Vercel (api/create-technician.js) que precisa do pacote abaixo.",
+  "description": "Site estático (HTML/CSS/JS) + funções serverless na Vercel (pasta api/) que precisam dos pacotes abaixo.",
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@supabase/supabase-js": "2.112.3"
   }
 }
