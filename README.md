@@ -270,22 +270,6 @@ A função que faz isso vive em `api/create-technician.js` (roda só no
 servidor da Vercel, nunca no navegador) e confere com o próprio Supabase se
 quem está chamando é mesmo admin antes de criar qualquer conta.
 
-### Leitura automática da foto (IA) — desligada por padrão
-
-`api/ocr.js` lê a marca e o modelo na foto do bon de commande com a API da
-Claude. Hoje nada é enviado: a foto está escondida (`PHOTOS_ENABLED = false`
-em `script.js`) e a chave não está configurada. Para ligar, nesta ordem:
-
-1. **RGPD primeiro.** A foto sai para a Anthropic, e o modelo usado
-   (`claude-opus-5-6`) exige retenção de 30 dias. Peça o acordo do responsável,
-   depois atualize o aviso de `infodonnees.js` (hoje ele diz que nada é
-   comunicado fora da empresa) e mude `INFO_VERSION`.
-2. Crie uma chave no Claude Console, com um limite de gasto, e adicione-a na
-   Vercel como `ANTHROPIC_API_KEY` (**nunca** no repositório nem no `script.js`).
-3. Resolva o Storage das fotos, mude `PHOTOS_ENABLED` para `true` e faça o deploy.
-
-Para desligar: apague a variável na Vercel e faça um novo deploy.
-
 ---
 
 ## RGPD / Privacidade
@@ -325,7 +309,6 @@ api/
   login.js                  ⚠️ roda só no servidor — conexão com limite (5 erros → bloqueio 15 min, depois 30, 60… máx. 24 h)
   reset-password.js         ⚠️ roda só no servidor — Admin gera senha provisória (troca obrigatória no 1º login)
   delete-collaborator.js    ⚠️ roda só no servidor — exclui conta (sem histórico: apaga; com histórico: tira o acesso e arquiva)
-  ocr.js                    ⚠️ roda só no servidor — lê marca/modelo na foto com IA (desligado sem ANTHROPIC_API_KEY)
   _auth.js                  verificação comum: Admin = super admin ou ficha « Admin » (não vira rota)
 supabase/
   setup-complete.sql        ⭐ rodar 1º (colunas + segurança)
